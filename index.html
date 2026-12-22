@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ur-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sehri Saathi</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#123455">
+<meta name="claude:search" content="A prayer times and Ramadan companion in Roman Urdu for cities in Pakistan and Saudi Arabia. Shows daily namaz times, next prayer countdown, days until Ramadan, roza number, and sehri and iftar times.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef3f6;--card:#fff;--ink:#14293d;--mute:#566a7d;--accent:#0f6b63;--line:#d3dee5;--sky:#123455;--gold:#f3c969}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0c1826;--card:#132438;--ink:#e8eff5;--mute:#9db0c2;--accent:#5cc6b8;--line:#25394f;--sky:#1a3f66}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0c1826;--card:#132438;--ink:#e8eff5;--mute:#9db0c2;--accent:#5cc6b8;--line:#25394f;--sky:#1a3f66}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+.hero{background:var(--sky);color:#fff;border-radius:160px 160px 16px 16px;text-align:center;padding:48px 16px 24px}
+.hero b{display:block;font-size:3rem;color:var(--gold);font-variant-numeric:tabular-nums;line-height:1.2}
+h2{font-size:1.05rem;margin:24px 0 8px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 16px}
+.row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.row:last-child{border:0}.next{color:var(--accent);font-weight:700}
+label{display:block;margin:10px 0;color:var(--mute)}
+select,input{width:100%;font:inherit;padding:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:6px 2px;text-align:left;border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:12px 0;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<div class="hero"><div id="date"></div><div id="nl"></div><b id="count"></b><div id="nt"></div></div>
+<h2 id="rh"></h2><div class="box" id="ram"></div>
+<h2>Aaj ki namaz</h2><div class="box" id="times"></div>
+<h2>Settings</h2>
+<div class="box">
+<label>Shehar<select id="city"></select></label>
+<label>Sehri o iftar (Fiqah)<select id="fiqh"><option value="0">Hanafi / Sunni</option><option value="10">Jafria (sehri 10 min pehle, iftar 10 min baad)</option></select></label>
+<label>Asr ka tareeqa<select id="asr"><option value="2">Hanafi</option><option value="1">Shafi, Maliki, Hanbali</option></select></label>
+<label>Pehla roza, Pakistan (elaan ke baad theek karein)<input type="date" id="start"></label>
+<label>Pehla roza, Saudi Arab (elaan ke baad theek karein)<input type="date" id="startSA"></label>
+</div>
+<div class="box" style="margin-top:12px"><details><summary>Ramazan ka poora calendar</summary><table id="cal"></table></details></div>
+<p style="color:var(--mute);font-size:.85rem">Auqaat hisaab se nikalay gaye hain (Pakistan: Karachi method, Saudi: Umm al-Qura), masjid ke waqt se chand minute ka farq ho sakta hai. Jafria auqaat 10 minute ke ehtiyati farq se hain aur sirf sehri o iftar par lagtay hain, namaz ki list par nahi.</p>
+</main>
+<script>
+const C={Lahore:[31.5497,74.3436],Karachi:[24.8607,67.0011],Islamabad:[33.6844,73.0479],Rawalpindi:[33.5651,73.0169],Faisalabad:[31.4504,73.135],Multan:[30.1575,71.5249],Gujranwala:[32.1877,74.1945],Sialkot:[32.4945,74.5229],Peshawar:[34.0151,71.5249],Quetta:[30.1798,66.975],Hyderabad:[25.396,68.3578],Sukkur:[27.7052,68.8574],'Makkah (Saudi)':[21.4225,39.8262,3],'Madinah (Saudi)':[24.4686,39.6142,3],'Riyadh (Saudi)':[24.7136,46.6753,3],'Jeddah (Saudi)':[21.4858,39.1925,3],'Dammam (Saudi)':[26.4207,50.0888,3]};
+const $=i=>document.getElementById(i),R=Math.PI/180,DAY=864e5;
+let S={city:'Lahore',asr:'2',fiqh:'0',start:'2027-02-08',startSA:'2027-02-08'};
+try{Object.assign(S,JSON.parse(localStorage.getItem('nr')))}catch(e){}
+if(!C[S.city])S.city='Lahore';
+for(const c in C)$('city').add(new Option(c,c));
+for(const k in S){$(k).value=S[k];$(k).onchange=e=>{if(!e.target.value)return;S[k]=e.target.value;try{localStorage.setItem('nr',JSON.stringify(S))}catch(x){}draw()}}
+/* t = UTC ms of that date's midnight; returns hours in PKT */
+function calc(t){
+const [la,lo,z=5]=C[S.city],sa=z==3,rm=t-Date.parse(S.startSA),d=t/DAY+2440587.5-2451545+.5-lo/360;
+const g=(357.529+.98560028*d)*R,q=280.459+.98564736*d,L=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=(23.439-3.6e-7*d)*R;
+const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L))/R,dec=Math.asin(Math.sin(e)*Math.sin(L));
+let eq=((q-ra)%360+540)%360-180;
+const noon=12+z-lo/15-eq/15;
+const h=a=>Math.acos((Math.sin(a*R)-Math.sin(la*R)*Math.sin(dec))/(Math.cos(la*R)*Math.cos(dec)))/R/15;
+const asr=Math.atan(1/(+S.asr+Math.tan(Math.abs(la*R-dec))))/R;
+return{Fajr:noon-h(sa?-18.5:-18),'Tulu-e-aftab':noon-h(-.833),Zuhr:noon+1/60,Asr:noon+h(asr),Maghrib:noon+h(-.833),Isha:sa?noon+h(-.833)+(rm>=0&&rm<30*DAY?2:1.5):noon+h(-18)}}
+const fmt=x=>{const m=Math.round(x*60),H=Math.floor(m/60)%24;return(H%12||12)+':'+String(m%60).padStart(2,'0')+(H<12?' AM':' PM')};
+const day=(t,o)=>new Date(t).toLocaleDateString('en-GB',{timeZone:'UTC',...o});
+const row=(a,b,c='')=>`<div class="row ${c}"><span>${a}</span><span>${b}</span></div>`;
+function draw(){
+const z=C[S.city][2]||5,now=Date.now()+z*36e5,today=Math.floor(now/DAY)*DAY,hr=(now-today)/36e5,T=calc(today);
+let names=Object.keys(T).filter(n=>n!='Tulu-e-aftab'),n=names.find(k=>T[k]>hr),nt=n?T[n]:calc(today+DAY).Fajr+24;
+n=n||'Fajr';
+const s=Math.max(0,Math.floor((nt-hr)*3600));
+$('date').textContent=day(today,{weekday:'long',day:'numeric',month:'long'});
+$('nl').textContent=n+' mein baqi';
+$('count').textContent=[s/3600,s/60%60,s%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':');
+$('nt').textContent=S.city+', '+fmt(nt%24);
+$('times').innerHTML=Object.keys(T).map(k=>row(k,fmt(T[k]),k==n&&nt<24?'next':'')).join('');
+const b=hr<T.Fajr?today-DAY:today,m=calc(b).Maghrib,f=calc(b+DAY).Fajr+24;
+$('times').innerHTML+=row('Tahajjud (afzal waqt) shuru',fmt(f-(f-m)/3))+row('Tahajjud khatam (Fajr)',fmt(f%24));
+let st=Date.parse(z==3?S.startSA:S.start);
+/* purana Ramazan guzar jaye to agla andazan */
+if(today>=st+30*DAY){const f=new Intl.DateTimeFormat('en-u-ca-islamic-umalqura',{timeZone:'UTC',month:'numeric',day:'numeric'});for(let t=today-30*DAY;t<today+400*DAY;t+=DAY){const p=f.formatToParts(t),v=x=>+p.find(y=>y.type==x).value;if(v('month')==9&&v('day')==1&&t+30*DAY>today){st=t;break}}}
+const i=Math.round((today-st)/DAY),on=i>=0&&i<30;
+$('rh').textContent=on?'Aaj '+(i+1)+' wan roza':'Ramazan mein '+(-i)+' din baqi';
+const sd=on?today:st,X=calc(sd);
+$('ram').innerHTML=(on?'':row('Pehla roza (mutawaqqa)',day(st,{day:'numeric',month:'short',year:'numeric'})))+row(on?'Aaj sehri khatam':'Pehli sehri khatam',fmt(X.Fajr-S.fiqh/60))+row(on?'Aaj iftar':'Pehli iftar',fmt(X.Maghrib+S.fiqh/60));
+$('cal').innerHTML='<tr><th>Roza</th><th>Tareekh</th><th>Sehri</th><th>Iftar</th></tr>'+Array.from({length:30},(_,k)=>{const t=st+k*DAY,P=calc(t);return`<tr${t==today?' class="next"':''}><td>${k+1}</td><td>${day(t,{day:'numeric',month:'short'})}</td><td>${fmt(P.Fajr-S.fiqh/60)}</td><td>${fmt(P.Maghrib+S.fiqh/60)}</td></tr>`}).join('')}
+draw();setInterval(draw,1000);
+</script>
+<script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body>
+</html>
